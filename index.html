@@ -1,0 +1,1920 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>우리집 QR 등하원 알림</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+      background: linear-gradient(160deg, #fffaf5 0%, #fef3ee 50%, #f4f9f7 100%);
+      min-height: 100vh;
+      color: #2d2a32;
+    }
+    @keyframes scanLine {
+      0% { top: 10%; opacity: 0.2; }
+      50% { top: 86%; opacity: 1; }
+      100% { top: 10%; opacity: 0.2; }
+    }
+    .scan-laser {
+      animation: scanLine 2.4s ease-in-out infinite;
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.92); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .pop-in {
+      animation: popIn 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .tab-active {
+      background-color: #ff7a6b;
+      color: #ffffff;
+      box-shadow: 0 4px 14px rgba(255, 122, 107, 0.28);
+    }
+    .tab-inactive {
+      color: #6b6675;
+    }
+    .tab-inactive:hover {
+      background-color: rgba(255, 122, 107, 0.08);
+      color: #2d2a32;
+    }
+    /* Tablet Kiosk Fullscreen Mode */
+    body.kiosk-mode {
+      background: linear-gradient(155deg, #fff8f2 0%, #feefe8 50%, #eef8f4 100%);
+    }
+    body.kiosk-mode header {
+      display: none;
+    }
+    body.kiosk-mode main {
+      max-width: 100%;
+      padding: 1.25rem 1.75rem;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    body.kiosk-mode #kiosk-topbar {
+      display: flex;
+    }
+    body.kiosk-mode #scanner-quick-test-bar {
+      display: none;
+    }
+    body.kiosk-mode #scanner-viewport-wrap {
+      aspect-ratio: 16 / 11;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-rose-200 selection:text-rose-900">
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-white/85 backdrop-blur-md border-b border-rose-100/80">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-rose-400 to-orange-300 flex items-center justify-center text-white shadow-sm shrink-0">
+          <i data-lucide="home" class="w-5 h-5"></i>
+        </div>
+        <div class="truncate">
+          <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-slate-800 truncate">우리집 QR 등하원</h1>
+          <p class="text-xs text-slate-500 hidden sm:block">전용 QR 인식 · 자동 이메일 알림</p>
+        </div>
+      </div>
+
+      <nav class="flex items-center gap-1 bg-rose-50/90 p-1 rounded-2xl border border-rose-100">
+        <button id="tab-scanner" type="button" class="tab-btn tab-active px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center gap-1.5">
+          <i data-lucide="scan-line" class="w-4 h-4"></i>
+          <span>스캐너</span>
+        </button>
+        <button id="tab-studio" type="button" class="tab-btn tab-inactive px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center gap-1.5">
+          <i data-lucide="qr-code" class="w-4 h-4"></i>
+          <span>QR 발급</span>
+        </button>
+        <button id="tab-logs" type="button" class="tab-btn tab-inactive px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center gap-1.5">
+          <i data-lucide="mail" class="w-4 h-4"></i>
+          <span>기록·메일</span>
+        </button>
+      </nav>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btn-kiosk-enter" type="button" title="태블릿 전체화면 키오스크 모드" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-xs">
+          <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">키오스크 모드</span>
+        </button>
+        <button id="btn-sound-toggle" type="button" title="알림음 켜기/끄기" class="p-2.5 rounded-xl bg-white border border-slate-200 text-slate-600 hover:bg-rose-50 hover:text-rose-500 transition">
+          <i data-lucide="volume-2" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-5xl mx-auto px-4 py-5 sm:py-7">
+    <!-- Kiosk Mode Minimal Top Bar -->
+    <div id="kiosk-topbar" class="hidden items-center justify-between gap-3 mb-4 bg-white/85 backdrop-blur-md px-5 py-3 rounded-2xl border border-rose-100 shadow-xs">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-400 to-orange-300 flex items-center justify-center text-white">
+          <i data-lucide="home" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <div class="text-base font-extrabold text-slate-800">우리집 QR 등·하원 체크인</div>
+          <div class="text-xs text-slate-500">배부받은 귀여운 QR 코드를 카메라에 비춰주세요</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="wakelock-badge" class="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+          <i data-lucide="sun" class="w-3 h-3"></i> 화면 켜짐 유지
+        </span>
+        <button id="btn-kiosk-exit" type="button" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition flex items-center gap-1.5">
+          <i data-lucide="minimize-2" class="w-3.5 h-3.5"></i>
+          <span>관리자 메뉴</span>
+        </button>
+      </div>
+    </div>
+    <!-- Toast Notification -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ==================== VIEW 1: TABLET QR SCANNER ==================== -->
+    <section id="view-scanner" class="space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- Scanner Camera Panel -->
+        <div class="lg:col-span-7 bg-white rounded-3xl shadow-sm border border-rose-100/90 p-4 sm:p-5">
+          <div class="flex items-center justify-between gap-2 mb-3.5">
+            <div class="flex items-center gap-2">
+              <span id="camera-status-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+              <span id="camera-status-text" class="text-sm font-bold text-slate-700">카메라 준비 중...</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="btn-flip-camera" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition flex items-center gap-1">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                <span>전면/후면</span>
+              </button>
+              <button id="btn-toggle-camera" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-rose-500 hover:bg-rose-600 text-white transition flex items-center gap-1">
+                <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+                <span>카메라 켜기</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Camera Viewport -->
+          <div id="scanner-viewport-wrap" class="relative w-full aspect-[4/3] bg-slate-900 rounded-2xl overflow-hidden flex items-center justify-center">
+            <video id="scanner-video" class="w-full h-full object-cover hidden" playsinline muted></video>
+            <canvas id="scanner-canvas" class="hidden"></canvas>
+
+            <!-- Fallback / Idle State -->
+            <div id="camera-fallback" class="absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-gradient-to-br from-slate-800 to-slate-900 text-white">
+              <div class="w-16 h-16 rounded-3xl bg-white/10 flex items-center justify-center mb-3">
+                <i data-lucide="scan-line" class="w-8 h-8 text-rose-300"></i>
+              </div>
+              <p class="font-bold text-base mb-1">QR 코드를 카메라에 비춰주세요</p>
+              <p id="camera-fallback-msg" class="text-xs text-slate-300 max-w-xs mb-4">
+                태블릿에서 카메라 권한을 허용하면 바로 인식됩니다. 카메라가 없는 환경에서는 아래 버튼으로 테스트할 수 있어요.
+              </p>
+              <div class="flex flex-wrap items-center justify-center gap-2">
+                <button id="btn-start-camera-big" type="button" class="px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-sm font-bold shadow-sm transition flex items-center gap-1.5">
+                  <i data-lucide="video" class="w-4 h-4"></i>
+                  <span>카메라 시작</span>
+                </button>
+                <label class="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-sm font-semibold cursor-pointer transition flex items-center gap-1.5">
+                  <i data-lucide="image" class="w-4 h-4"></i>
+                  <span>QR 이미지로 스캔</span>
+                  <input id="input-qr-upload" type="file" accept="image/*" class="hidden" />
+                </label>
+              </div>
+            </div>
+
+            <!-- Active Scanning Reticle -->
+            <div id="scan-reticle" class="pointer-events-none absolute inset-0 hidden items-center justify-center">
+              <div class="relative w-56 h-56 sm:w-64 sm:h-64">
+                <div class="absolute top-0 left-0 w-9 h-9 border-t-4 border-l-4 border-rose-400 rounded-tl-2xl"></div>
+                <div class="absolute top-0 right-0 w-9 h-9 border-t-4 border-r-4 border-rose-400 rounded-tr-2xl"></div>
+                <div class="absolute bottom-0 left-0 w-9 h-9 border-b-4 border-l-4 border-rose-400 rounded-bl-2xl"></div>
+                <div class="absolute bottom-0 right-0 w-9 h-9 border-b-4 border-r-4 border-rose-400 rounded-br-2xl"></div>
+                <div class="scan-laser absolute left-3 right-3 h-0.5 bg-gradient-to-r from-transparent via-rose-400 to-transparent shadow-[0_0_10px_#fb7185]"></div>
+              </div>
+              <div class="absolute bottom-4 px-3.5 py-1.5 rounded-full bg-black/55 backdrop-blur-sm text-white text-xs font-medium">
+                우리집 전용 QR 코드를 네모 안에 맞춰주세요
+              </div>
+            </div>
+
+            <!-- Scan Result Feedback Overlay -->
+            <div id="scan-feedback-overlay" class="hidden absolute inset-0 z-20 p-5 flex items-center justify-center bg-slate-900/75 backdrop-blur-sm">
+              <div id="scan-feedback-card" class="pop-in w-full max-w-sm bg-white rounded-3xl p-6 text-center shadow-xl">
+                <div id="feedback-icon-wrap" class="w-16 h-16 mx-auto rounded-3xl flex items-center justify-center mb-3 text-3xl"></div>
+                <span id="feedback-badge" class="inline-block px-3 py-1 rounded-full text-xs font-bold mb-2"></span>
+                <h2 id="feedback-title" class="text-xl font-extrabold text-slate-800 mb-1"></h2>
+                <p id="feedback-subtitle" class="text-sm text-slate-500 mb-3"></p>
+                <div id="feedback-mail-status" class="text-xs font-semibold px-3 py-2 rounded-xl bg-slate-50 text-slate-600 mb-4"></div>
+                <button id="btn-close-feedback" type="button" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-sm font-bold transition">
+                  확인 (자동으로 닫힘)
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick Test & Upload Bar -->
+          <div id="scanner-quick-test-bar" class="mt-4 pt-3.5 border-t border-slate-100">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+              <span class="text-xs font-bold text-slate-500 flex items-center gap-1.5">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5 text-rose-400"></i>
+                카메라 없이 바로 테스트해보기
+              </span>
+              <label class="text-xs font-semibold text-rose-500 hover:text-rose-600 cursor-pointer flex items-center gap-1">
+                <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                <span>저장한 QR 파일 스캔</span>
+                <input id="input-qr-upload-2" type="file" accept="image/*" class="hidden" />
+              </label>
+            </div>
+            <div id="quick-test-buttons" class="flex flex-wrap gap-2"></div>
+          </div>
+        </div>
+
+        <!-- Right Sidebar: Live Clock, Who's Home, Security Info -->
+        <div class="lg:col-span-5 space-y-4">
+          <!-- Clock & Mail Mode Banner -->
+          <div class="bg-white rounded-3xl shadow-sm border border-rose-100/90 p-5">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-bold uppercase tracking-wider text-rose-400">우리집 현관 태블릿</span>
+              <span id="mail-mode-pill" class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200/70">시뮬레이션 메일</span>
+            </div>
+            <div id="live-clock" class="text-3xl font-extrabold text-slate-800 tracking-tight">00:00:00</div>
+            <div id="live-date" class="text-xs text-slate-500 mt-0.5"></div>
+          </div>
+
+          <!-- Currently Checked In -->
+          <div class="bg-white rounded-3xl shadow-sm border border-rose-100/90 p-5">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-extrabold text-slate-800 flex items-center gap-1.5">
+                <i data-lucide="users" class="w-4 h-4 text-emerald-500"></i>
+                현재 등원 중
+              </h3>
+              <span id="checked-in-count" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700">0명</span>
+            </div>
+            <div id="checked-in-list" class="space-y-2.5"></div>
+          </div>
+
+          <!-- Security Verification Notice -->
+          <div class="bg-gradient-to-br from-rose-50 to-orange-50/70 rounded-3xl border border-rose-100 p-4">
+            <div class="flex items-start gap-3">
+              <div class="w-9 h-9 rounded-2xl bg-white text-rose-500 flex items-center justify-center shrink-0 shadow-xs">
+                <i data-lucide="shield-check" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h4 class="text-xs font-extrabold text-slate-800 mb-0.5">전용 QR 코드만 인식</h4>
+                <p class="text-xs text-slate-600 leading-relaxed">
+                  우리집 고유 보안 키로 발급된 QR 코드만 등·하원 처리됩니다. 일반 웹사이트나 외부 QR 코드는 자동으로 차단됩니다.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: CUTE QR STUDIO ==================== -->
+    <section id="view-studio" class="hidden space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- Creator Form -->
+        <div class="lg:col-span-6 bg-white rounded-3xl shadow-sm border border-rose-100/90 p-5 sm:p-6 space-y-4">
+          <div>
+            <h2 class="text-lg font-extrabold text-slate-800">귀여운 전용 QR 발급</h2>
+            <p class="text-xs text-slate-500 mt-0.5">방문자별로 고유한 보안 토큰이 담긴 귀여운 QR 카드를 만들어 배부하세요.</p>
+          </div>
+
+          <form id="form-create-visitor" class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="visitor-name" class="block text-xs font-bold text-slate-600 mb-1.5">방문자 이름 *</label>
+                <input id="visitor-name" type="text" required maxlength="20" placeholder="예: 김민지" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-rose-300 focus:border-rose-400" />
+              </div>
+              <div>
+                <label for="visitor-role" class="block text-xs font-bold text-slate-600 mb-1.5">관계 / 역할</label>
+                <input id="visitor-role" type="text" maxlength="20" placeholder="예: 방문 선생님, 가족" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-rose-300 focus:border-rose-400" />
+              </div>
+            </div>
+
+            <!-- Cute Character Theme -->
+            <div>
+              <span class="block text-xs font-bold text-slate-600 mb-1.5">귀여운 캐릭터 테마</span>
+              <div id="theme-selector" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <button type="button" data-theme="bear" class="theme-opt p-2.5 rounded-2xl border-2 border-amber-400 bg-amber-50 text-center transition">
+                  <div class="text-2xl mb-0.5">🐻</div>
+                  <div class="text-xs font-bold text-slate-700">곰돌이</div>
+                </button>
+                <button type="button" data-theme="bunny" class="theme-opt p-2.5 rounded-2xl border-2 border-slate-100 bg-white hover:bg-rose-50 text-center transition">
+                  <div class="text-2xl mb-0.5">🐰</div>
+                  <div class="text-xs font-bold text-slate-700">토끼</div>
+                </button>
+                <button type="button" data-theme="puppy" class="theme-opt p-2.5 rounded-2xl border-2 border-slate-100 bg-white hover:bg-sky-50 text-center transition">
+                  <div class="text-2xl mb-0.5">🐶</div>
+                  <div class="text-xs font-bold text-slate-700">강아지</div>
+                </button>
+                <button type="button" data-theme="cat" class="theme-opt p-2.5 rounded-2xl border-2 border-slate-100 bg-white hover:bg-purple-50 text-center transition">
+                  <div class="text-2xl mb-0.5">🐱</div>
+                  <div class="text-xs font-bold text-slate-700">고양이</div>
+                </button>
+              </div>
+            </div>
+
+            <!-- Dot Style -->
+            <div>
+              <span class="block text-xs font-bold text-slate-600 mb-1.5">QR 도트 모양</span>
+              <div id="style-selector" class="grid grid-cols-3 gap-2">
+                <button type="button" data-dot="circle" class="dot-opt py-2 px-3 rounded-xl border-2 border-rose-400 bg-rose-50 text-xs font-bold text-rose-700 transition">동글동글</button>
+                <button type="button" data-dot="heart" class="dot-opt py-2 px-3 rounded-xl border-2 border-slate-100 bg-white text-xs font-bold text-slate-600 hover:bg-slate-50 transition">하트 콕콕</button>
+                <button type="button" data-dot="rounded" class="dot-opt py-2 px-3 rounded-xl border-2 border-slate-100 bg-white text-xs font-bold text-slate-600 hover:bg-slate-50 transition">말랑 사각</button>
+              </div>
+            </div>
+
+            <button type="submit" class="w-full py-3 rounded-2xl bg-gradient-to-r from-rose-500 to-orange-400 hover:from-rose-600 hover:to-orange-500 text-white font-bold text-sm shadow-sm transition flex items-center justify-center gap-2">
+              <i data-lucide="plus-circle" class="w-4 h-4"></i>
+              <span>새 방문자 등록 & 귀여운 QR 생성</span>
+            </button>
+          </form>
+        </div>
+
+        <!-- Live Cute QR Card Preview -->
+        <div class="lg:col-span-6 bg-white rounded-3xl shadow-sm border border-rose-100/90 p-5 sm:p-6 flex flex-col items-center">
+          <div class="w-full flex items-center justify-between mb-3">
+            <span class="text-sm font-extrabold text-slate-800">QR 출입증 미리보기</span>
+            <span id="preview-visitor-badge" class="px-2.5 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-600">선택됨</span>
+          </div>
+
+          <div class="bg-slate-50 p-3 rounded-3xl border border-slate-100 mb-4 flex items-center justify-center w-full">
+            <canvas id="cute-qr-canvas" width="420" height="520" class="max-w-full h-auto rounded-2xl shadow-sm" style="max-height: 390px;"></canvas>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5 w-full">
+            <button id="btn-download-qr" type="button" class="py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5">
+              <i data-lucide="download" class="w-4 h-4"></i>
+              <span>PNG 카드 저장</span>
+            </button>
+            <button id="btn-test-rendered-qr" type="button" class="py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5">
+              <i data-lucide="scan-line" class="w-4 h-4"></i>
+              <span>실제 인식 테스트</span>
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-2.5 text-center">
+            오류 복원 레벨 H(30%)로 생성되어 가운데 귀여운 캐릭터가 있어도 카메라가 정확히 인식합니다.
+          </p>
+        </div>
+      </div>
+
+      <!-- Registered Visitors List -->
+      <div class="bg-white rounded-3xl shadow-sm border border-rose-100/90 p-5 sm:p-6">
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-base font-extrabold text-slate-800">등록된 방문자 목록</h3>
+          <span id="visitor-total-count" class="text-xs font-bold text-slate-500">0명 등록됨</span>
+        </div>
+        <div id="visitor-list-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: LOGS & EMAIL SETTINGS ==================== -->
+    <section id="view-logs" class="hidden space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- Email & Security Settings -->
+        <div class="lg:col-span-5 bg-white rounded-3xl shadow-sm border border-rose-100/90 p-5 sm:p-6 space-y-4">
+          <div>
+            <h2 class="text-lg font-extrabold text-slate-800">이메일 알림 설정</h2>
+            <p class="text-xs text-slate-500 mt-0.5">등원·하원 시 메일을 받을 주소와 발송 방식을 설정하세요.</p>
+          </div>
+
+          <form id="form-email-settings" class="space-y-3.5">
+            <div>
+              <label for="setting-recipient-email" class="block text-xs font-bold text-slate-600 mb-1">알림 받을 내 이메일</label>
+              <input id="setting-recipient-email" type="email" required placeholder="nym143019@gmail.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-rose-300" />
+            </div>
+
+            <div>
+              <label for="setting-mail-mode" class="block text-xs font-bold text-slate-600 mb-1">메일 발송 방식</label>
+              <select id="setting-mail-mode" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-rose-300">
+                <option value="simulation">시뮬레이션 모드 (별도 설정 없이 바로 테스트)</option>
+                <option value="emailjs">EmailJS 실시간 발송 (무료 월 200건)</option>
+                <option value="apps_script">Google Apps Script 웹앱 (무료 Gmail 발송)</option>
+              </select>
+            </div>
+
+            <!-- EmailJS Fields -->
+            <div id="fields-emailjs" class="hidden space-y-2.5 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+              <p class="text-[11px] text-slate-500">EmailJS 대시보드의 키를 입력하면 스캔 즉시 실제 메일이 발송됩니다.</p>
+              <input id="setting-emailjs-service" type="text" placeholder="Service ID (예: service_xxxx)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white" />
+              <input id="setting-emailjs-template" type="text" placeholder="Template ID (예: template_xxxx)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white" />
+              <input id="setting-emailjs-pubkey" type="text" placeholder="Public Key (예: user_xxxx)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white" />
+            </div>
+
+            <!-- Google Apps Script Fields -->
+            <div id="fields-apps-script" class="hidden space-y-2.5 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+              <p class="text-[11px] text-slate-500">Google Apps Script로 배포한 웹앱 URL을 입력하면 내 Gmail로 무료 발송됩니다.</p>
+              <input id="setting-gas-url" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white" />
+              <button id="btn-show-gas-code" type="button" class="text-xs font-bold text-rose-500 hover:underline flex items-center gap-1">
+                <i data-lucide="code" class="w-3.5 h-3.5"></i>
+                <span>복사해서 쓰는 10줄 Apps Script 코드 보기</span>
+              </button>
+            </div>
+
+            <div class="flex gap-2 pt-1">
+              <button type="submit" class="flex-1 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-sm font-bold transition">
+                설정 저장
+              </button>
+              <button id="btn-send-test-email" type="button" class="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                테스트 발송
+              </button>
+            </div>
+          </form>
+
+          <!-- House Security Key Box -->
+          <div class="pt-4 border-t border-slate-100">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-slate-600">우리집 QR 보안 키</span>
+              <button id="btn-rotate-key" type="button" class="text-xs font-semibold text-rose-500 hover:underline">키 재발급</button>
+            </div>
+            <div id="house-key-display" class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono text-xs text-slate-600 truncate"></div>
+            <p class="text-[11px] text-slate-400 mt-1">보안 키를 재발급하면 이전에 배부한 모든 QR 코드는 무효화됩니다.</p>
+          </div>
+        </div>
+
+        <!-- Attendance & Sent Email Log -->
+        <div class="lg:col-span-7 bg-white rounded-3xl shadow-sm border border-rose-100/90 p-5 sm:p-6">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 class="text-lg font-extrabold text-slate-800">등·하원 & 메일 발송 기록</h2>
+              <p class="text-xs text-slate-500">실제 스캔된 기록과 발송된 이메일 내용을 확인할 수 있어요.</p>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <select id="log-filter" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white text-slate-700">
+                <option value="all">전체 보기</option>
+                <option value="in">등원만</option>
+                <option value="out">하원만</option>
+                <option value="rejected">미등록 차단</option>
+              </select>
+              <button id="btn-clear-logs" type="button" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 text-xs font-semibold transition">
+                기록 비우기
+              </button>
+            </div>
+          </div>
+
+          <div id="logs-list" class="space-y-2.5 max-h-[540px] overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Generic Modal (Email Preview / GAS Code / Confirmation) -->
+  <div id="app-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="pop-in bg-white rounded-3xl max-w-lg w-full p-6 shadow-xl border border-slate-100">
+      <div class="flex items-center justify-between mb-3">
+        <h3 id="modal-title" class="text-base font-extrabold text-slate-800"></h3>
+        <button id="btn-modal-close" type="button" class="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div id="modal-body" class="text-sm text-slate-600 space-y-3"></div>
+      <div id="modal-actions" class="mt-5 flex justify-end gap-2"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ---------- Safe Storage ----------
+      const STORAGE_KEY = 'home_qr_attendance_v1';
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) return JSON.parse(raw);
+        } catch (e) { /* sandbox fallback */ }
+        return null;
+      }
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) { /* ignore */ }
+      }
+
+      // ---------- Crypto / Token Helpers ----------
+      function randomHex(len) {
+        const chars = 'abcdef0123456789';
+        let out = '';
+        for (let i = 0; i < len; i++) {
+          out += chars[Math.floor(Math.random() * chars.length)];
+        }
+        return out;
+      }
+
+      function computeSignature(visitorId, houseSecret) {
+        const str = visitorId + '|' + houseSecret + '|HOMEQR_V1';
+        let h1 = 0x811c9dc5;
+        let h2 = 0x01000193;
+        for (let i = 0; i < str.length; i++) {
+          const c = str.charCodeAt(i);
+          h1 ^= c;
+          h1 = Math.imul(h1, 0x01000193) >>> 0;
+          h2 ^= (c + i);
+          h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+        }
+        return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
+      }
+
+      function buildQrPayload(visitorId, houseSecret) {
+        const sig = computeSignature(visitorId, houseSecret);
+        return 'HOMEQR:v1:' + visitorId + ':' + sig;
+      }
+
+      // ---------- Default Initial State ----------
+      const defaultSecret = 'HK-' + randomHex(12).toUpperCase();
+      const initialVisitors = [
+        {
+          id: 'v_' + randomHex(6),
+          name: '김민지',
+          role: '방문 선생님',
+          theme: 'bear',
+          dotStyle: 'circle',
+          status: 'out',
+          lastCheckIn: null,
+          createdAt: Date.now() - 86400000
+        },
+        {
+          id: 'v_' + randomHex(6),
+          name: '이서준',
+          role: '우리집 손님',
+          theme: 'bunny',
+          dotStyle: 'heart',
+          status: 'out',
+          lastCheckIn: null,
+          createdAt: Date.now() - 43200000
+        }
+      ];
+
+      const state = loadState() || {
+        houseSecret: defaultSecret,
+        soundEnabled: true,
+        visitors: initialVisitors,
+        logs: [],
+        settings: {
+          recipientEmail: 'nym143019@gmail.com',
+          mode: 'simulation',
+          emailjsService: '',
+          emailjsTemplate: '',
+          emailjsPubKey: '',
+          gasUrl: ''
+        }
+      };
+
+      // Migrate old placeholder email to user's pre-filled Gmail
+      if (!state.settings.recipientEmail || state.settings.recipientEmail === 'myhome@example.com') {
+        state.settings.recipientEmail = 'nym143019@gmail.com';
+        saveState();
+      }
+
+      // UI state
+      let currentTab = 'scanner';
+      let isKioskMode = false;
+      let wakeLockSentinel = null;
+      let selectedTheme = 'bear';
+      let selectedDotStyle = 'circle';
+      let previewVisitorId = state.visitors[0] ? state.visitors[0].id : null;
+      let cameraStream = null;
+      let scanRafId = null;
+      let facingMode = 'user'; // front camera is natural for tablet kiosk
+      let feedbackTimeout = null;
+      const scanCooldowns = {}; // visitorId -> timestamp
+
+      const THEMES = {
+        bear: {
+          label: '곰돌이',
+          emoji: '🐻',
+          bg: '#FFF6EB',
+          cardBorder: '#F7C999',
+          qrDark: '#6B4423',
+          eyeOuter: '#D97736',
+          eyeInner: '#6B4423',
+          badgeBg: '#FDE6C4',
+          accentText: '#8C5220'
+        },
+        bunny: {
+          label: '토끼',
+          emoji: '🐰',
+          bg: '#FFF1F5',
+          cardBorder: '#F9B4C9',
+          qrDark: '#7C2D52',
+          eyeOuter: '#EC5B8A',
+          eyeInner: '#7C2D52',
+          badgeBg: '#FFD9E6',
+          accentText: '#9D3462'
+        },
+        puppy: {
+          label: '강아지',
+          emoji: '🐶',
+          bg: '#EFF8FF',
+          cardBorder: '#A3D5FA',
+          qrDark: '#1E4E79',
+          eyeOuter: '#3B8FD9',
+          eyeInner: '#1E4E79',
+          badgeBg: '#D4ECFF',
+          accentText: '#235B8C'
+        },
+        cat: {
+          label: '고양이',
+          emoji: '🐱',
+          bg: '#F6F2FF',
+          cardBorder: '#CBB8FA',
+          qrDark: '#4C2E85',
+          eyeOuter: '#8B5CF6',
+          eyeInner: '#4C2E85',
+          badgeBg: '#E6DCFF',
+          accentText: '#5B379E'
+        }
+      };
+
+      // ---------- Web Audio Chimes ----------
+      let audioCtx = null;
+      function playTone(type) {
+        if (!state.soundEnabled) return;
+        try {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContext) return;
+          if (!audioCtx) audioCtx = new AudioContext();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+
+          const now = audioCtx.currentTime;
+          const notes =
+            type === 'in'
+              ? [523.25, 659.25, 783.99] // C5-E5-G5 bright welcome
+              : type === 'out'
+              ? [659.25, 523.25] // E5-C5 gentle goodbye
+              : [220, 185]; // error buzz
+
+          notes.forEach((freq, idx) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type === 'error' ? 'sawtooth' : 'sine';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+            gain.gain.setValueAtTime(0.001, now + idx * 0.11);
+            gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.11 + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.24);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now + idx * 0.11);
+            osc.stop(now + idx * 0.11 + 0.25);
+          });
+        } catch (e) { /* ignore audio errors */ }
+      }
+
+      // ---------- Toast Helper ----------
+      function showToast(message, variant) {
+        const container = document.getElementById('toast-container');
+        const el = document.createElement('div');
+        const colors =
+          variant === 'error'
+            ? 'bg-rose-600 text-white'
+            : variant === 'success'
+            ? 'bg-emerald-600 text-white'
+            : 'bg-slate-800 text-white';
+        el.className = 'pop-in pointer-events-auto px-4 py-2.5 rounded-2xl text-xs font-bold shadow-lg ' + colors;
+        el.textContent = message;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.remove();
+        }, 2800);
+      }
+
+      // ---------- Modal Helper ----------
+      function openModal(title, bodyHtml, actionsHtml) {
+        document.getElementById('modal-title').textContent = title;
+        document.getElementById('modal-body').innerHTML = bodyHtml;
+        document.getElementById('modal-actions').innerHTML = actionsHtml || '';
+        document.getElementById('app-modal').classList.remove('hidden');
+      }
+      function closeModal() {
+        document.getElementById('app-modal').classList.add('hidden');
+      }
+      document.getElementById('btn-modal-close').addEventListener('click', closeModal);
+      document.getElementById('app-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'app-modal') closeModal();
+      });
+
+      // ---------- Format Helpers ----------
+      function formatTime(ts) {
+        const d = new Date(ts);
+        return d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      }
+      function formatDateTime(ts) {
+        const d = new Date(ts);
+        return d.toLocaleString('ko-KR', {
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit'
+        });
+      }
+      function formatDuration(ms) {
+        const totalSec = Math.max(1, Math.floor(ms / 1000));
+        const h = Math.floor(totalSec / 3600);
+        const m = Math.floor((totalSec % 3600) / 60);
+        const s = totalSec % 60;
+        if (h > 0) return h + '시간 ' + m + '분';
+        if (m > 0) return m + '분 ' + s + '초';
+        return s + '초';
+      }
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      // ---------- Cute QR Code Canvas Renderer ----------
+      function drawCuteAnimalFace(ctx, themeKey, cx, cy, r) {
+        ctx.save();
+        // White circular sticker background
+        ctx.beginPath();
+        ctx.arc(cx, cy, r + 6, 0, Math.PI * 2);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = THEMES[themeKey].cardBorder;
+        ctx.stroke();
+
+        if (themeKey === 'bear') {
+          // Ears
+          ctx.fillStyle = '#C98A55';
+          ctx.beginPath();
+          ctx.arc(cx - r * 0.68, cy - r * 0.62, r * 0.34, 0, Math.PI * 2);
+          ctx.arc(cx + r * 0.68, cy - r * 0.62, r * 0.34, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#F5CBA7';
+          ctx.beginPath();
+          ctx.arc(cx - r * 0.68, cy - r * 0.62, r * 0.18, 0, Math.PI * 2);
+          ctx.arc(cx + r * 0.68, cy - r * 0.62, r * 0.18, 0, Math.PI * 2);
+          ctx.fill();
+          // Face
+          ctx.fillStyle = '#D4955F';
+          ctx.beginPath();
+          ctx.arc(cx, cy + 2, r * 0.82, 0, Math.PI * 2);
+          ctx.fill();
+          // Muzzle
+          ctx.fillStyle = '#FFF0DC';
+          ctx.beginPath();
+          ctx.ellipse(cx, cy + r * 0.22, r * 0.34, r * 0.25, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (themeKey === 'bunny') {
+          // Tall Ears
+          ctx.fillStyle = '#FFE4EE';
+          ctx.strokeStyle = '#F48FB1';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(cx - r * 0.36, cy - r * 0.72, r * 0.22, r * 0.45, -0.15, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.ellipse(cx + r * 0.36, cy - r * 0.72, r * 0.22, r * 0.45, 0.15, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          // Face
+          ctx.fillStyle = '#FFF7FA';
+          ctx.beginPath();
+          ctx.arc(cx, cy + 4, r * 0.76, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else if (themeKey === 'puppy') {
+          // Floppy ears
+          ctx.fillStyle = '#8D6E63';
+          ctx.beginPath();
+          ctx.ellipse(cx - r * 0.72, cy + 2, r * 0.26, r * 0.52, 0.25, 0, Math.PI * 2);
+          ctx.ellipse(cx + r * 0.72, cy + 2, r * 0.26, r * 0.52, -0.25, 0, Math.PI * 2);
+          ctx.fill();
+          // Face
+          ctx.fillStyle = '#FFE8C8';
+          ctx.beginPath();
+          ctx.arc(cx, cy + 2, r * 0.76, 0, Math.PI * 2);
+          ctx.fill();
+          // Cute eye patch
+          ctx.fillStyle = '#C99E76';
+          ctx.beginPath();
+          ctx.arc(cx - r * 0.28, cy - r * 0.05, r * 0.24, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // Cat ears
+          ctx.fillStyle = '#D8C7FF';
+          ctx.beginPath();
+          ctx.moveTo(cx - r * 0.65, cy - r * 0.1);
+          ctx.lineTo(cx - r * 0.55, cy - r * 0.85);
+          ctx.lineTo(cx - r * 0.1, cy - r * 0.55);
+          ctx.closePath();
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(cx + r * 0.65, cy - r * 0.1);
+          ctx.lineTo(cx + r * 0.55, cy - r * 0.85);
+          ctx.lineTo(cx + r * 0.1, cy - r * 0.55);
+          ctx.closePath();
+          ctx.fill();
+          // Face
+          ctx.fillStyle = '#F3ECFF';
+          ctx.strokeStyle = '#B794F4';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(cx, cy + 3, r * 0.76, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Cute Eyes
+        ctx.fillStyle = '#33262A';
+        ctx.beginPath();
+        ctx.arc(cx - r * 0.28, cy - r * 0.04, r * 0.09, 0, Math.PI * 2);
+        ctx.arc(cx + r * 0.28, cy - r * 0.04, r * 0.09, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Rosy cheeks
+        ctx.fillStyle = 'rgba(255, 130, 160, 0.45)';
+        ctx.beginPath();
+        ctx.ellipse(cx - r * 0.44, cy + r * 0.14, r * 0.13, r * 0.08, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx + r * 0.44, cy + r * 0.14, r * 0.13, r * 0.08, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Nose & Smile
+        ctx.fillStyle = '#4A2C2A';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + r * 0.12, r * 0.1, r * 0.07, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#4A2C2A';
+        ctx.lineWidth = 2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(cx - r * 0.09, cy + r * 0.22, r * 0.09, 0, Math.PI);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cx + r * 0.09, cy + r * 0.22, r * 0.09, 0, Math.PI);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function drawRoundedRect(ctx, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.arcTo(x + w, y, x + w, y + h, radius);
+        ctx.arcTo(x + w, y + h, x, y + h, radius);
+        ctx.arcTo(x, y + h, x, y, radius);
+        ctx.arcTo(x, y, x + w, y, radius);
+        ctx.closePath();
+      }
+
+      function drawHeart(ctx, cx, cy, size) {
+        const s = size * 0.52;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy + s * 0.72);
+        ctx.bezierCurveTo(cx - s * 1.15, cy - s * 0.1, cx - s * 0.55, cy - s * 1.05, cx, cy - s * 0.35);
+        ctx.bezierCurveTo(cx + s * 0.55, cy - s * 1.05, cx + s * 1.15, cy - s * 0.1, cx, cy + s * 0.72);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      function renderCuteQrCard(visitor, targetCanvas) {
+        const canvas = targetCanvas || document.getElementById('cute-qr-canvas');
+        const ctx = canvas.getContext('2d');
+        const W = canvas.width;
+        const H = canvas.height;
+        const theme = THEMES[visitor.theme] || THEMES.bear;
+
+        ctx.clearRect(0, 0, W, H);
+
+        // Background Card
+        drawRoundedRect(ctx, 8, 8, W - 16, H - 16, 36);
+        ctx.fillStyle = theme.bg;
+        ctx.fill();
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = theme.cardBorder;
+        ctx.stroke();
+
+        // Top Cute Header Pill
+        drawRoundedRect(ctx, W / 2 - 96, 26, 192, 34, 17);
+        ctx.fillStyle = theme.badgeBg;
+        ctx.fill();
+        ctx.fillStyle = theme.accentText;
+        ctx.font = 'bold 14px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('우리집 전용 등·하원 QR', W / 2, 43);
+
+        // White QR Box (Quiet Zone)
+        const qrBoxSize = 310;
+        const qrBoxX = (W - qrBoxSize) / 2;
+        const qrBoxY = 76;
+        drawRoundedRect(ctx, qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, 26);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+
+        // Generate real QR matrix with Error Correction H (30% recovery)
+        const payload = buildQrPayload(visitor.id, state.houseSecret);
+        if (typeof qrcode !== 'function') {
+          ctx.fillStyle = theme.accentText;
+          ctx.font = 'bold 14px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('QR 라이브러리 로딩 중...', W / 2, qrBoxY + qrBoxSize / 2);
+          return;
+        }
+        const qr = qrcode(0, 'H');
+        qr.addData(payload);
+        qr.make();
+        const count = qr.getModuleCount();
+
+        const padding = 20;
+        const drawSize = qrBoxSize - padding * 2;
+        const cell = drawSize / count;
+        const ox = qrBoxX + padding;
+        const oy = qrBoxY + padding;
+
+        function isFinder(r, c) {
+          return (
+            (r < 7 && c < 7) ||
+            (r < 7 && c >= count - 7) ||
+            (r >= count - 7 && c < 7)
+          );
+        }
+
+        // Center mascot cutout radius (keep <= 17% of QR area so Level H always decodes!)
+        const centerPxX = ox + drawSize / 2;
+        const centerPxY = oy + drawSize / 2;
+        const centerClearR = drawSize * 0.175;
+
+        // Draw Data Modules
+        ctx.fillStyle = theme.qrDark;
+        for (let r = 0; r < count; r++) {
+          for (let c = 0; c < count; c++) {
+            if (!qr.isDark(r, c) || isFinder(r, c)) continue;
+            const px = ox + c * cell + cell / 2;
+            const py = oy + r * cell + cell / 2;
+            const dist = Math.hypot(px - centerPxX, py - centerPxY);
+            if (dist < centerClearR) continue;
+
+            if (visitor.dotStyle === 'heart') {
+              drawHeart(ctx, px, py, cell * 0.96);
+            } else if (visitor.dotStyle === 'rounded') {
+              drawRoundedRect(ctx, ox + c * cell + cell * 0.08, oy + r * cell + cell * 0.08, cell * 0.84, cell * 0.84, cell * 0.3);
+              ctx.fill();
+            } else {
+              ctx.beginPath();
+              ctx.arc(px, py, cell * 0.43, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+
+        // Draw 3 Cute Rounded Finder Patterns
+        const finderCoords = [
+          [0, 0],
+          [0, count - 7],
+          [count - 7, 0]
+        ];
+        finderCoords.forEach(([fr, fc]) => {
+          const fx = ox + fc * cell;
+          const fy = oy + fr * cell;
+          const fSize = cell * 7;
+
+          // Outer rounded ring
+          drawRoundedRect(ctx, fx, fy, fSize, fSize, cell * 2.1);
+          ctx.fillStyle = theme.eyeOuter;
+          ctx.fill();
+
+          // Inner white ring
+          drawRoundedRect(ctx, fx + cell, fy + cell, cell * 5, cell * 5, cell * 1.4);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fill();
+
+          // Center cute dot
+          drawRoundedRect(ctx, fx + cell * 2, fy + cell * 2, cell * 3, cell * 3, cell * 1.1);
+          ctx.fillStyle = theme.eyeInner;
+          ctx.fill();
+        });
+
+        // Draw Cute Animal Face in the Center
+        drawCuteAnimalFace(ctx, visitor.theme, centerPxX, centerPxY, centerClearR * 0.72);
+
+        // Footer Visitor Name & Role
+        ctx.fillStyle = '#2D2A32';
+        ctx.font = '800 26px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(visitor.name + ' 님', W / 2, 428);
+
+        ctx.fillStyle = theme.accentText;
+        ctx.font = '600 14px Inter, sans-serif';
+        ctx.fillText((visitor.role || '우리집 방문자') + ' · 태블릿에 비춰주세요', W / 2, 460);
+
+        ctx.fillStyle = '#9E97A8';
+        ctx.font = '500 11px Inter, sans-serif';
+        ctx.fillText('전용 보안 인증 QR · ' + visitor.id.toUpperCase(), W / 2, 488);
+      }
+
+      // ---------- Email Sending Engine ----------
+      async function sendEmailNotification(visitor, action, durationText, timestamp) {
+        const s = state.settings;
+        const actionLabel = action === 'in' ? '등원' : '하원';
+        const emoji = action === 'in' ? '🏠' : '👋';
+        const subject = `[우리집 알림] ${visitor.name}님이 ${actionLabel}했습니다 ${emoji}`;
+        const body =
+          `안녕하세요!\n\n` +
+          `${visitor.name}님(${visitor.role || '방문자'})이 우리집 전용 QR 코드를 스캔하여 ${actionLabel} 처리되었습니다.\n\n` +
+          `• 상태: ${actionLabel} 완료\n` +
+          `• 시각: ${formatDateTime(timestamp)}\n` +
+          (durationText ? `• 체류 시간: ${durationText}\n` : '') +
+          `• 수신 이메일: ${s.recipientEmail}\n`;
+
+        if (s.mode === 'emailjs') {
+          if (!s.emailjsService || !s.emailjsTemplate || !s.emailjsPubKey) {
+            return {
+              sent: false,
+              mode: 'emailjs',
+              subject,
+              body,
+              statusText: 'EmailJS 키가 비어있어 시뮬레이션 기록만 저장됨'
+            };
+          }
+          try {
+            const res = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                service_id: s.emailjsService,
+                template_id: s.emailjsTemplate,
+                user_id: s.emailjsPubKey,
+                template_params: {
+                  to_email: s.recipientEmail,
+                  visitor_name: visitor.name,
+                  visitor_role: visitor.role || '방문자',
+                  action: actionLabel,
+                  time: formatDateTime(timestamp),
+                  duration: durationText || '-',
+                  subject,
+                  message: body
+                }
+              })
+            });
+            if (res.ok) {
+              return { sent: true, mode: 'emailjs', subject, body, statusText: `EmailJS 실제 발송 완료 (${s.recipientEmail})` };
+            }
+            return { sent: false, mode: 'emailjs', subject, body, statusText: `EmailJS 오류 (${res.status}) — 설정을 확인해주세요` };
+          } catch (err) {
+            return { sent: false, mode: 'emailjs', subject, body, statusText: '네트워크 오류로 EmailJS 발송 실패' };
+          }
+        }
+
+        if (s.mode === 'apps_script') {
+          if (!s.gasUrl || !s.gasUrl.startsWith('https://')) {
+            return {
+              sent: false,
+              mode: 'apps_script',
+              subject,
+              body,
+              statusText: 'Apps Script HTTPS URL이 설정되지 않음'
+            };
+          }
+          try {
+            await fetch(s.gasUrl, {
+              method: 'POST',
+              mode: 'no-cors',
+              headers: { 'Content-Type': 'text/plain' },
+              body: JSON.stringify({
+                to: s.recipientEmail,
+                subject,
+                body
+              })
+            });
+            return { sent: true, mode: 'apps_script', subject, body, statusText: `Apps Script 요청 전송 완료 (${s.recipientEmail})` };
+          } catch (err) {
+            return { sent: false, mode: 'apps_script', subject, body, statusText: 'Apps Script 전송 실패' };
+          }
+        }
+
+        // Default Simulation Mode
+        return {
+          sent: true,
+          mode: 'simulation',
+          subject,
+          body,
+          statusText: `시뮬레이션 메일 발송됨 → ${s.recipientEmail}`
+        };
+      }
+
+      // ---------- Core QR Verification & Check-in/out Handler ----------
+      async function handleDecodedQr(rawText) {
+        const now = Date.now();
+
+        // Strict Format & Signature Verification: HOMEQR:v1:<visitorId>:<sig>
+        const parts = String(rawText || '').trim().split(':');
+        if (parts.length !== 4 || parts[0] !== 'HOMEQR' || parts[1] !== 'v1') {
+          return rejectUnregisteredQr(rawText, '우리집 전용 QR 코드 형식이 아닙니다.');
+        }
+
+        const visitorId = parts[2];
+        const sig = parts[3];
+        const expectedSig = computeSignature(visitorId, state.houseSecret);
+        if (sig !== expectedSig) {
+          return rejectUnregisteredQr(rawText, '보안 서명이 일치하지 않거나 만료된 QR 코드입니다.');
+        }
+
+        const visitor = state.visitors.find((v) => v.id === visitorId);
+        if (!visitor) {
+          return rejectUnregisteredQr(rawText, '삭제되었거나 등록되지 않은 방문자입니다.');
+        }
+
+        // 5-second duplicate scan cooldown
+        const lastScan = scanCooldowns[visitor.id] || 0;
+        const diffSec = Math.ceil((5000 - (now - lastScan)) / 1000);
+        if (now - lastScan < 5000) {
+          showToast(`${visitor.name}님 중복 스캔 방지 (${diffSec}초 후 다시 스캔 가능)`, 'info');
+          return;
+        }
+        scanCooldowns[visitor.id] = now;
+
+        // Toggle Check-in / Check-out
+        let action = 'in';
+        let durationText = '';
+        if (visitor.status === 'in') {
+          action = 'out';
+          if (visitor.lastCheckIn) {
+            durationText = formatDuration(now - visitor.lastCheckIn);
+          }
+          visitor.status = 'out';
+          visitor.lastCheckIn = null;
+        } else {
+          action = 'in';
+          visitor.status = 'in';
+          visitor.lastCheckIn = now;
+        }
+
+        playTone(action);
+        if (action === 'in' && typeof confetti === 'function') {
+          confetti({ particleCount: 55, spread: 65, origin: { y: 0.65 } });
+        }
+
+        const mailResult = await sendEmailNotification(visitor, action, durationText, now);
+
+        const logEntry = {
+          id: 'log_' + randomHex(6),
+          timestamp: now,
+          visitorId: visitor.id,
+          visitorName: visitor.name,
+          visitorRole: visitor.role,
+          theme: visitor.theme,
+          action,
+          durationText,
+          mail: mailResult
+        };
+        state.logs.unshift(logEntry);
+        if (state.logs.length > 200) state.logs.pop();
+        saveState();
+
+        renderScannerSidebar();
+        renderVisitorList();
+        renderLogs();
+
+        const themeObj = THEMES[visitor.theme] || THEMES.bear;
+        showScanFeedback({
+          type: action,
+          emoji: themeObj.emoji,
+          badge: action === 'in' ? '등원 완료' : '하원 완료',
+          title: action === 'in' ? `${visitor.name}님이 등원했어요!` : `${visitor.name}님이 하원했어요!`,
+          subtitle:
+            action === 'in'
+              ? `${formatTime(now)} · 반갑습니다!`
+              : `${formatTime(now)}${durationText ? ' · 체류 시간 ' + durationText : ''}`,
+          mailText: mailResult.statusText
+        });
+      }
+
+      function rejectUnregisteredQr(rawText, reason) {
+        const now = Date.now();
+        if (now - (scanCooldowns.__rejected || 0) < 3000) return;
+        scanCooldowns.__rejected = now;
+
+        playTone('error');
+        state.logs.unshift({
+          id: 'log_' + randomHex(6),
+          timestamp: now,
+          visitorName: '미등록 QR',
+          visitorRole: String(rawText).slice(0, 32),
+          action: 'rejected',
+          durationText: '',
+          mail: { sent: false, statusText: '차단됨 (이메일 미발송)', subject: '-', body: reason }
+        });
+        saveState();
+        renderLogs();
+
+        showScanFeedback({
+          type: 'error',
+          emoji: '🚫',
+          badge: '인식 차단됨',
+          title: '등록되지 않은 QR 코드예요',
+          subtitle: reason,
+          mailText: '이메일 알림이 발송되지 않았습니다.'
+        });
+      }
+
+      function showScanFeedback(info) {
+        const overlay = document.getElementById('scan-feedback-overlay');
+        const iconWrap = document.getElementById('feedback-icon-wrap');
+        const badge = document.getElementById('feedback-badge');
+        const title = document.getElementById('feedback-title');
+        const subtitle = document.getElementById('feedback-subtitle');
+        const mailStatus = document.getElementById('feedback-mail-status');
+
+        iconWrap.textContent = info.emoji;
+        if (info.type === 'in') {
+          iconWrap.className = 'w-16 h-16 mx-auto rounded-3xl flex items-center justify-center mb-3 text-3xl bg-emerald-100';
+          badge.className = 'inline-block px-3 py-1 rounded-full text-xs font-bold mb-2 bg-emerald-500 text-white';
+        } else if (info.type === 'out') {
+          iconWrap.className = 'w-16 h-16 mx-auto rounded-3xl flex items-center justify-center mb-3 text-3xl bg-amber-100';
+          badge.className = 'inline-block px-3 py-1 rounded-full text-xs font-bold mb-2 bg-amber-500 text-white';
+        } else {
+          iconWrap.className = 'w-16 h-16 mx-auto rounded-3xl flex items-center justify-center mb-3 text-3xl bg-rose-100';
+          badge.className = 'inline-block px-3 py-1 rounded-full text-xs font-bold mb-2 bg-rose-500 text-white';
+        }
+
+        badge.textContent = info.badge;
+        title.textContent = info.title;
+        subtitle.textContent = info.subtitle;
+        mailStatus.textContent = info.mailText;
+
+        overlay.classList.remove('hidden');
+        if (feedbackTimeout) clearTimeout(feedbackTimeout);
+        feedbackTimeout = setTimeout(() => {
+          overlay.classList.add('hidden');
+        }, 4200);
+      }
+
+      document.getElementById('btn-close-feedback').addEventListener('click', () => {
+        if (feedbackTimeout) clearTimeout(feedbackTimeout);
+        document.getElementById('scan-feedback-overlay').classList.add('hidden');
+      });
+
+      // ---------- Camera & jsQR Scanning Loop ----------
+      const videoEl = document.getElementById('scanner-video');
+      const canvasEl = document.getElementById('scanner-canvas');
+      const canvasCtx = canvasEl.getContext('2d', { willReadFrequently: true });
+
+      async function startCamera() {
+        stopCamera();
+        const statusDot = document.getElementById('camera-status-dot');
+        const statusText = document.getElementById('camera-status-text');
+        const fallbackMsg = document.getElementById('camera-fallback-msg');
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          statusDot.className = 'w-2.5 h-2.5 rounded-full bg-slate-400';
+          statusText.textContent = '카메라 미지원 브라우저';
+          fallbackMsg.textContent = '이 브라우저에서는 카메라에 접근할 수 없습니다. 아래 QR 이미지 업로드나 테스트 버튼으로 이용해보세요.';
+          return;
+        }
+
+        try {
+          statusDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
+          statusText.textContent = '카메라 연결 중...';
+
+          cameraStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: facingMode, width: { ideal: 1280 }, height: { ideal: 960 } },
+            audio: false
+          });
+          videoEl.srcObject = cameraStream;
+          await videoEl.play();
+
+          videoEl.classList.remove('hidden');
+          document.getElementById('camera-fallback').classList.add('hidden');
+          const reticle = document.getElementById('scan-reticle');
+          reticle.classList.remove('hidden');
+          reticle.classList.add('flex');
+
+          statusDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
+          statusText.textContent = 'QR 스캔 대기 중';
+          document.getElementById('btn-toggle-camera').innerHTML = '<i data-lucide="camera-off" class="w-3.5 h-3.5"></i><span>카메라 끄기</span>';
+          lucide.createIcons();
+
+          scanLoop();
+        } catch (err) {
+          statusDot.className = 'w-2.5 h-2.5 rounded-full bg-rose-400';
+          statusText.textContent = '카메라 대기 (권한 필요)';
+          fallbackMsg.textContent = '카메라 권한이 거부되었거나 연결된 카메라가 없습니다. 아래 버튼으로 QR 이미지 스캔 또는 즉시 테스트를 해보세요!';
+        }
+      }
+
+      function stopCamera() {
+        if (scanRafId) {
+          cancelAnimationFrame(scanRafId);
+          scanRafId = null;
+        }
+        if (cameraStream) {
+          cameraStream.getTracks().forEach((t) => t.stop());
+          cameraStream = null;
+        }
+        videoEl.srcObject = null;
+        videoEl.classList.add('hidden');
+        document.getElementById('camera-fallback').classList.remove('hidden');
+        const reticle = document.getElementById('scan-reticle');
+        reticle.classList.add('hidden');
+        reticle.classList.remove('flex');
+        document.getElementById('camera-status-dot').className = 'w-2.5 h-2.5 rounded-full bg-slate-400';
+        document.getElementById('camera-status-text').textContent = '카메라 꺼짐';
+        document.getElementById('btn-toggle-camera').innerHTML = '<i data-lucide="camera" class="w-3.5 h-3.5"></i><span>카메라 켜기</span>';
+        lucide.createIcons();
+      }
+
+      function scanLoop() {
+        if (!cameraStream) return;
+        if (videoEl.readyState === videoEl.HAVE_ENOUGH_DATA) {
+          canvasEl.width = videoEl.videoWidth;
+          canvasEl.height = videoEl.videoHeight;
+          canvasCtx.drawImage(videoEl, 0, 0, canvasEl.width, canvasEl.height);
+          const imageData = canvasCtx.getImageData(0, 0, canvasEl.width, canvasEl.height);
+          if (typeof jsQR === 'function') {
+            const code = jsQR(imageData.data, imageData.width, imageData.height, { inversionAttempts: 'dontInvert' });
+            if (code && code.data) {
+              handleDecodedQr(code.data);
+            }
+          }
+        }
+        scanRafId = requestAnimationFrame(scanLoop);
+      }
+
+      function decodeImageFile(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function (ev) {
+          const img = new Image();
+          img.onload = function () {
+            canvasEl.width = img.width;
+            canvasEl.height = img.height;
+            canvasCtx.drawImage(img, 0, 0);
+            const imageData = canvasCtx.getImageData(0, 0, canvasEl.width, canvasEl.height);
+            const code = jsQR(imageData.data, imageData.width, imageData.height);
+            if (code && code.data) {
+              handleDecodedQr(code.data);
+            } else {
+              showToast('이미지에서 QR 코드를 찾지 못했습니다.', 'error');
+            }
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      // ---------- UI Rendering Functions ----------
+      function renderScannerSidebar() {
+        // Mail mode pill
+        const pill = document.getElementById('mail-mode-pill');
+        if (state.settings.mode === 'emailjs') {
+          pill.textContent = 'EmailJS 실시간';
+          pill.className = 'px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200';
+        } else if (state.settings.mode === 'apps_script') {
+          pill.textContent = 'Gmail Apps Script';
+          pill.className = 'px-2.5 py-1 rounded-full text-xs font-bold bg-sky-50 text-sky-700 border border-sky-200';
+        } else {
+          pill.textContent = '시뮬레이션 메일';
+          pill.className = 'px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200/70';
+        }
+
+        // Checked-in list
+        const checkedIn = state.visitors.filter((v) => v.status === 'in');
+        document.getElementById('checked-in-count').textContent = checkedIn.length + '명';
+        const listEl = document.getElementById('checked-in-list');
+        if (checkedIn.length === 0) {
+          listEl.innerHTML =
+            '<div class="text-center py-6 rounded-2xl bg-slate-50 border border-dashed border-slate-200 text-xs text-slate-400">현재 등원 중인 방문자가 없습니다.</div>';
+        } else {
+          listEl.innerHTML = checkedIn
+            .map((v) => {
+              const t = THEMES[v.theme] || THEMES.bear;
+              return `
+                <div class="flex items-center justify-between p-3 rounded-2xl bg-emerald-50/70 border border-emerald-100">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-9 h-9 rounded-xl bg-white flex items-center justify-center text-lg shadow-xs">${t.emoji}</span>
+                    <div>
+                      <div class="text-sm font-bold text-slate-800">${escapeHtml(v.name)}</div>
+                      <div class="text-[11px] text-emerald-700">${formatTime(v.lastCheckIn)} 등원</div>
+                    </div>
+                  </div>
+                  <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500 text-white">등원 중</span>
+                </div>`;
+            })
+            .join('');
+        }
+
+        // Quick test buttons
+        const testWrap = document.getElementById('quick-test-buttons');
+        const visitorBtns = state.visitors
+          .map((v) => {
+            const t = THEMES[v.theme] || THEMES.bear;
+            const nextLabel = v.status === 'in' ? '하원 찍기' : '등원 찍기';
+            return `<button type="button" data-sim-visitor="${v.id}" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/70 transition flex items-center gap-1.5">
+              <span>${t.emoji}</span>
+              <span>${escapeHtml(v.name)} (${nextLabel})</span>
+            </button>`;
+          })
+          .join('');
+        const fakeBtn = `<button type="button" id="btn-sim-unregistered" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-600 transition flex items-center gap-1">
+          <span>🚫</span><span>외부 미등록 QR 테스트</span>
+        </button>`;
+        testWrap.innerHTML = visitorBtns + fakeBtn;
+
+        testWrap.querySelectorAll('[data-sim-visitor]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const vId = btn.getAttribute('data-sim-visitor');
+            handleDecodedQr(buildQrPayload(vId, state.houseSecret));
+          });
+        });
+        const fakeEl = document.getElementById('btn-sim-unregistered');
+        if (fakeEl) {
+          fakeEl.addEventListener('click', () => {
+            handleDecodedQr('https://example.com/random-external-qr');
+          });
+        }
+      }
+
+      function renderVisitorList() {
+        document.getElementById('visitor-total-count').textContent = state.visitors.length + '명 등록됨';
+        const grid = document.getElementById('visitor-list-grid');
+        if (state.visitors.length === 0) {
+          grid.innerHTML =
+            '<div class="col-span-full text-center py-8 text-xs text-slate-400">등록된 방문자가 없습니다. 위에서 새 방문자를 등록해보세요.</div>';
+          return;
+        }
+        grid.innerHTML = state.visitors
+          .map((v) => {
+            const t = THEMES[v.theme] || THEMES.bear;
+            const isSelected = v.id === previewVisitorId;
+            return `
+              <div class="p-4 rounded-2xl border-2 transition ${isSelected ? 'border-rose-400 bg-rose-50/40' : 'border-slate-100 bg-slate-50/60'}">
+                <div class="flex items-start justify-between gap-2 mb-3">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="w-10 h-10 rounded-2xl bg-white flex items-center justify-center text-xl shadow-xs shrink-0">${t.emoji}</span>
+                    <div class="min-w-0">
+                      <div class="text-sm font-extrabold text-slate-800 truncate">${escapeHtml(v.name)}</div>
+                      <div class="text-xs text-slate-500 truncate">${escapeHtml(v.role || '방문자')}</div>
+                    </div>
+                  </div>
+                  <span class="px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${
+                    v.status === 'in' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'
+                  }">${v.status === 'in' ? '등원 중' : '하원 상태'}</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" data-preview-id="${v.id}" class="flex-1 py-1.5 px-2.5 rounded-xl text-xs font-bold bg-white border border-slate-200 hover:border-rose-300 text-slate-700 transition">
+                    QR 보기
+                  </button>
+                  <button type="button" data-delete-id="${v.id}" class="py-1.5 px-2.5 rounded-xl text-xs font-bold bg-white border border-slate-200 hover:bg-rose-50 hover:text-rose-600 text-slate-500 transition">
+                    삭제
+                  </button>
+                </div>
+              </div>`;
+          })
+          .join('');
+
+        grid.querySelectorAll('[data-preview-id]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            previewVisitorId = btn.getAttribute('data-preview-id');
+            updatePreviewCard();
+            renderVisitorList();
+          });
+        });
+        grid.querySelectorAll('[data-delete-id]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const id = btn.getAttribute('data-delete-id');
+            const target = state.visitors.find((v) => v.id === id);
+            if (!target) return;
+            openModal(
+              '방문자 QR 삭제',
+              `<p><strong>${escapeHtml(target.name)}</strong>님의 등록을 삭제할까요? 삭제하면 이미 배부된 QR 코드도 더 이상 인식되지 않습니다.</p>`,
+              `<button type="button" id="modal-cancel-btn" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">취소</button>
+               <button type="button" id="modal-confirm-del" class="px-4 py-2 rounded-xl bg-rose-500 text-white text-xs font-bold">삭제하기</button>`
+            );
+            document.getElementById('modal-cancel-btn').addEventListener('click', closeModal);
+            document.getElementById('modal-confirm-del').addEventListener('click', () => {
+              state.visitors = state.visitors.filter((v) => v.id !== id);
+              if (previewVisitorId === id) {
+                previewVisitorId = state.visitors[0] ? state.visitors[0].id : null;
+              }
+              saveState();
+              closeModal();
+              renderVisitorList();
+              renderScannerSidebar();
+              updatePreviewCard();
+              showToast('방문자 및 QR 코드가 삭제되었습니다.', 'info');
+            });
+          });
+        });
+      }
+
+      function updatePreviewCard() {
+        const visitor = state.visitors.find((v) => v.id === previewVisitorId) || state.visitors[0];
+        const badge = document.getElementById('preview-visitor-badge');
+        if (!visitor) {
+          badge.textContent = '방문자 없음';
+          const c = document.getElementById('cute-qr-canvas');
+          const ctx = c.getContext('2d');
+          ctx.clearRect(0, 0, c.width, c.height);
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(0, 0, c.width, c.height);
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = 'bold 16px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('새 방문자를 등록해주세요', c.width / 2, c.height / 2);
+          return;
+        }
+        previewVisitorId = visitor.id;
+        badge.textContent = visitor.name + '님 QR';
+        renderCuteQrCard(visitor);
+      }
+
+      function renderLogs() {
+        const filter = document.getElementById('log-filter').value;
+        const filtered = state.logs.filter((l) => filter === 'all' || l.action === filter);
+        const container = document.getElementById('logs-list');
+
+        if (filtered.length === 0) {
+          container.innerHTML =
+            '<div class="text-center py-12 rounded-2xl bg-slate-50 border border-dashed border-slate-200 text-xs text-slate-400">아직 기록이 없습니다. 스캐너에서 QR 코드를 인식해보세요!</div>';
+          return;
+        }
+
+        container.innerHTML = filtered
+          .map((log) => {
+            const badgeHtml =
+              log.action === 'in'
+                ? '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">등원</span>'
+                : log.action === 'out'
+                ? '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-700">하원</span>'
+                : '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700">차단됨</span>';
+
+            return `
+              <div class="p-3.5 rounded-2xl border border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
+                <div class="space-y-0.5 min-w-0">
+                  <div class="flex items-center gap-2">
+                    ${badgeHtml}
+                    <span class="text-sm font-bold text-slate-800">${escapeHtml(log.visitorName)}</span>
+                    <span class="text-xs text-slate-400">${formatDateTime(log.timestamp)}</span>
+                  </div>
+                  <div class="text-xs text-slate-500">
+                    ${escapeHtml(log.mail ? log.mail.statusText : '')}
+                    ${log.durationText ? ' · 체류 ' + escapeHtml(log.durationText) : ''}
+                  </div>
+                </div>
+                <button type="button" data-view-mail="${log.id}" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-rose-300 text-xs font-bold text-slate-600 transition shrink-0">
+                  메일 보기
+                </button>
+              </div>`;
+          })
+          .join('');
+
+        container.querySelectorAll('[data-view-mail]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const id = btn.getAttribute('data-view-mail');
+            const entry = state.logs.find((l) => l.id === id);
+            if (!entry || !entry.mail) return;
+            openModal(
+              '발송된 이메일 내용',
+              `<div class="space-y-2">
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                  <div><span class="font-bold text-slate-500">제목:</span> ${escapeHtml(entry.mail.subject)}</div>
+                  <div class="mt-1"><span class="font-bold text-slate-500">상태:</span> ${escapeHtml(entry.mail.statusText)}</div>
+                </div>
+                <pre class="p-3.5 rounded-xl bg-white border border-slate-200 text-xs whitespace-pre-wrap font-sans leading-relaxed text-slate-700">${escapeHtml(entry.mail.body)}</pre>
+              </div>`,
+              `<button type="button" id="modal-ok-btn" class="px-4 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold">닫기</button>`
+            );
+            document.getElementById('modal-ok-btn').addEventListener('click', closeModal);
+          });
+        });
+      }
+
+      function syncSettingsForm() {
+        const s = state.settings;
+        document.getElementById('setting-recipient-email').value = s.recipientEmail || '';
+        document.getElementById('setting-mail-mode').value = s.mode || 'simulation';
+        document.getElementById('setting-emailjs-service').value = s.emailjsService || '';
+        document.getElementById('setting-emailjs-template').value = s.emailjsTemplate || '';
+        document.getElementById('setting-emailjs-pubkey').value = s.emailjsPubKey || '';
+        document.getElementById('setting-gas-url').value = s.gasUrl || '';
+        document.getElementById('house-key-display').textContent = state.houseSecret;
+        toggleMailModeFields();
+      }
+
+      function toggleMailModeFields() {
+        const mode = document.getElementById('setting-mail-mode').value;
+        document.getElementById('fields-emailjs').classList.toggle('hidden', mode !== 'emailjs');
+        document.getElementById('fields-apps-script').classList.toggle('hidden', mode !== 'apps_script');
+      }
+
+      // ---------- Tab Navigation ----------
+      function switchTab(tab) {
+        currentTab = tab;
+        ['scanner', 'studio', 'logs'].forEach((t) => {
+          document.getElementById('view-' + t).classList.toggle('hidden', t !== tab);
+          const btn = document.getElementById('tab-' + t);
+          btn.classList.toggle('tab-active', t === tab);
+          btn.classList.toggle('tab-inactive', t !== tab);
+        });
+        if (tab === 'studio') {
+          updatePreviewCard();
+        }
+      }
+
+      document.getElementById('tab-scanner').addEventListener('click', () => switchTab('scanner'));
+      document.getElementById('tab-studio').addEventListener('click', () => switchTab('studio'));
+      document.getElementById('tab-logs').addEventListener('click', () => switchTab('logs'));
+
+      // ---------- Event Listeners ----------
+      document.getElementById('btn-sound-toggle').addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled;
+        saveState();
+        const btn = document.getElementById('btn-sound-toggle');
+        btn.innerHTML = state.soundEnabled
+          ? '<i data-lucide="volume-2" class="w-4 h-4"></i>'
+          : '<i data-lucide="volume-x" class="w-4 h-4 text-slate-400"></i>';
+        lucide.createIcons();
+        showToast(state.soundEnabled ? '알림음을 켰습니다.' : '알림음을 껐습니다.', 'info');
+      });
+
+      document.getElementById('btn-toggle-camera').addEventListener('click', () => {
+        if (cameraStream) stopCamera();
+        else startCamera();
+      });
+      document.getElementById('btn-start-camera-big').addEventListener('click', startCamera);
+      document.getElementById('btn-flip-camera').addEventListener('click', () => {
+        facingMode = facingMode === 'user' ? 'environment' : 'user';
+        if (cameraStream) startCamera();
+        else showToast(facingMode === 'user' ? '전면 카메라로 설정됨' : '후면 카메라로 설정됨', 'info');
+      });
+
+      document.getElementById('input-qr-upload').addEventListener('change', (e) => {
+        decodeImageFile(e.target.files[0]);
+        e.target.value = '';
+      });
+      document.getElementById('input-qr-upload-2').addEventListener('change', (e) => {
+        decodeImageFile(e.target.files[0]);
+        e.target.value = '';
+      });
+
+      // Theme & Dot Style Selectors
+      document.querySelectorAll('.theme-opt').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          selectedTheme = btn.getAttribute('data-theme');
+          document.querySelectorAll('.theme-opt').forEach((b) => {
+            b.className = 'theme-opt p-2.5 rounded-2xl border-2 border-slate-100 bg-white hover:bg-slate-50 text-center transition';
+          });
+          btn.className = 'theme-opt p-2.5 rounded-2xl border-2 border-rose-400 bg-rose-50 text-center transition';
+        });
+      });
+
+      document.querySelectorAll('.dot-opt').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          selectedDotStyle = btn.getAttribute('data-dot');
+          document.querySelectorAll('.dot-opt').forEach((b) => {
+            b.className = 'dot-opt py-2 px-3 rounded-xl border-2 border-slate-100 bg-white text-xs font-bold text-slate-600 hover:bg-slate-50 transition';
+          });
+          btn.className = 'dot-opt py-2 px-3 rounded-xl border-2 border-rose-400 bg-rose-50 text-xs font-bold text-rose-700 transition';
+        });
+      });
+
+      // Create Visitor Form
+      document.getElementById('form-create-visitor').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const nameInput = document.getElementById('visitor-name');
+        const roleInput = document.getElementById('visitor-role');
+        const name = nameInput.value.trim();
+        if (!name) return;
+
+        const newVisitor = {
+          id: 'v_' + randomHex(6),
+          name,
+          role: roleInput.value.trim() || '우리집 방문자',
+          theme: selectedTheme,
+          dotStyle: selectedDotStyle,
+          status: 'out',
+          lastCheckIn: null,
+          createdAt: Date.now()
+        };
+        state.visitors.unshift(newVisitor);
+        previewVisitorId = newVisitor.id;
+        saveState();
+
+        nameInput.value = '';
+        roleInput.value = '';
+        renderVisitorList();
+        renderScannerSidebar();
+        updatePreviewCard();
+        showToast(`${newVisitor.name}님의 귀여운 전용 QR이 생성되었습니다!`, 'success');
+      });
+
+      // Download Cute QR PNG
+      document.getElementById('btn-download-qr').addEventListener('click', () => {
+        const visitor = state.visitors.find((v) => v.id === previewVisitorId);
+        if (!visitor) return;
+        const canvas = document.getElementById('cute-qr-canvas');
+        const link = document.createElement('a');
+        link.download = `우리집QR_${visitor.name}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        showToast('귀여운 QR 카드 이미지가 저장되었습니다!', 'success');
+      });
+
+      // Test Real jsQR Decoding on Rendered Cute QR Canvas
+      document.getElementById('btn-test-rendered-qr').addEventListener('click', () => {
+        const canvas = document.getElementById('cute-qr-canvas');
+        const ctx = canvas.getContext('2d');
+        if (typeof jsQR !== 'function') {
+          showToast('QR 스캐너 라이브러리를 불러오는 중입니다.', 'error');
+          return;
+        }
+        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const code = jsQR(imgData.data, imgData.width, imgData.height);
+        if (code && code.data) {
+          switchTab('scanner');
+          handleDecodedQr(code.data);
+        } else {
+          showToast('QR 인식에 실패했습니다. 도트 모양을 변경해보세요.', 'error');
+        }
+      });
+
+      // Settings Form
+      document.getElementById('setting-mail-mode').addEventListener('change', toggleMailModeFields);
+      document.getElementById('form-email-settings').addEventListener('submit', (e) => {
+        e.preventDefault();
+        state.settings.recipientEmail = document.getElementById('setting-recipient-email').value.trim();
+        state.settings.mode = document.getElementById('setting-mail-mode').value;
+        state.settings.emailjsService = document.getElementById('setting-emailjs-service').value.trim();
+        state.settings.emailjsTemplate = document.getElementById('setting-emailjs-template').value.trim();
+        state.settings.emailjsPubKey = document.getElementById('setting-emailjs-pubkey').value.trim();
+        state.settings.gasUrl = document.getElementById('setting-gas-url').value.trim();
+        saveState();
+        renderScannerSidebar();
+        showToast('이메일 알림 설정이 저장되었습니다.', 'success');
+      });
+
+      document.getElementById('btn-send-test-email').addEventListener('click', async () => {
+        const dummyVisitor = { name: '테스트 방문자', role: '알림 확인용', theme: 'bear' };
+        const res = await sendEmailNotification(dummyVisitor, 'in', '', Date.now());
+        showToast(res.statusText, res.sent ? 'success' : 'error');
+      });
+
+      document.getElementById('btn-show-gas-code').addEventListener('click', () => {
+        const gasSnippet = `function doPost(e) {
+  var data = JSON.parse(e.postData.contents);
+  MailApp.sendEmail({
+    to: data.to || 'nym143019@gmail.com',
+    subject: data.subject,
+    body: data.body
+  });
+  return ContentService.createTextOutput("OK");
+}`;
+        openModal(
+          'Google Apps Script 무료 Gmail 연동 코드',
+          `<p class="text-xs text-slate-600">1. script.google.com에서 새 프로젝트를 만들고 아래 코드를 붙여넣으세요.<br>2. <strong>배포 &gt; 새 배포 &gt; 웹 앱</strong> (액세스 권한: 모든 사용자)으로 배포 후 생성된 URL을 설정에 입력하면 됩니다.</p>
+           <pre id="gas-code-block" class="p-3.5 rounded-xl bg-slate-900 text-emerald-300 text-xs overflow-x-auto font-mono">${escapeHtml(gasSnippet)}</pre>`,
+          `<button type="button" id="btn-copy-gas" class="px-4 py-2 rounded-xl bg-rose-500 text-white text-xs font-bold">코드 복사</button>
+           <button type="button" id="btn-close-gas" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">닫기</button>`
+        );
+        document.getElementById('btn-close-gas').addEventListener('click', closeModal);
+        document.getElementById('btn-copy-gas').addEventListener('click', () => {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(gasSnippet).catch(() => {});
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = gasSnippet;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+          }
+          showToast('Apps Script 코드가 복사되었습니다.', 'success');
+        });
+      });
+
+      document.getElementById('btn-rotate-key').addEventListener('click', () => {
+        openModal(
+          '우리집 보안 키 재발급',
+          '<p>보안 키를 새로 발급하면 <strong>이전에 배부한 모든 QR 코드가 차단</strong>되며, 새로 발급해 배부해야 합니다. 계속할까요?</p>',
+          `<button type="button" id="btn-cancel-key" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">취소</button>
+           <button type="button" id="btn-confirm-key" class="px-4 py-2 rounded-xl bg-rose-500 text-white text-xs font-bold">재발급하기</button>`
+        );
+        document.getElementById('btn-cancel-key').addEventListener('click', closeModal);
+        document.getElementById('btn-confirm-key').addEventListener('click', () => {
+          state.houseSecret = 'HK-' + randomHex(12).toUpperCase();
+          saveState();
+          syncSettingsForm();
+          updatePreviewCard();
+          closeModal();
+          showToast('새 보안 키가 발급되었습니다. QR을 다시 저장해주세요.', 'success');
+        });
+      });
+
+      document.getElementById('log-filter').addEventListener('change', renderLogs);
+      document.getElementById('btn-clear-logs').addEventListener('click', () => {
+        openModal(
+          '출입 기록 비우기',
+          '<p>저장된 모든 등·하원 및 메일 기록을 삭제할까요?</p>',
+          `<button type="button" id="btn-cancel-clear" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">취소</button>
+           <button type="button" id="btn-confirm-clear" class="px-4 py-2 rounded-xl bg-rose-500 text-white text-xs font-bold">모두 삭제</button>`
+        );
+        document.getElementById('btn-cancel-clear').addEventListener('click', closeModal);
+        document.getElementById('btn-confirm-clear').addEventListener('click', () => {
+          state.logs = [];
+          saveState();
+          renderLogs();
+          closeModal();
+          showToast('모든 기록이 삭제되었습니다.', 'info');
+        });
+      });
+
+      // ---------- Live Clock ----------
+      function updateClock() {
+        const now = new Date();
+        document.getElementById('live-clock').textContent = now.toLocaleTimeString('ko-KR', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit'
+        });
+        document.getElementById('live-date').textContent = now.toLocaleDateString('ko-KR', {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+          weekday: 'long'
+        });
+      }
+
+      // ---------- Tablet Kiosk Fullscreen & WakeLock ----------
+      async function requestWakeLock() {
+        try {
+          if ('wakeLock' in navigator) {
+            wakeLockSentinel = await navigator.wakeLock.request('screen');
+          }
+        } catch (e) { /* wakeLock not supported or denied */ }
+      }
+
+      function releaseWakeLock() {
+        try {
+          if (wakeLockSentinel) {
+            wakeLockSentinel.release();
+            wakeLockSentinel = null;
+          }
+        } catch (e) { /* ignore */ }
+      }
+
+      async function enterKioskMode() {
+        switchTab('scanner');
+        isKioskMode = true;
+        document.body.classList.add('kiosk-mode');
+        try {
+          if (document.documentElement.requestFullscreen) {
+            await document.documentElement.requestFullscreen();
+          }
+        } catch (e) { /* fullscreen may be blocked in embedded preview, UI kiosk mode still applies */ }
+        requestWakeLock();
+        if (!cameraStream) startCamera();
+        showToast('태블릿 전체화면 키오스크 모드가 켜졌습니다.', 'success');
+      }
+
+      async function exitKioskMode() {
+        isKioskMode = false;
+        document.body.classList.remove('kiosk-mode');
+        releaseWakeLock();
+        try {
+          if (document.fullscreenElement && document.exitFullscreen) {
+            await document.exitFullscreen();
+          }
+        } catch (e) { /* ignore */ }
+        showToast('관리자 메뉴로 돌아왔습니다.', 'info');
+      }
+
+      document.getElementById('btn-kiosk-enter').addEventListener('click', enterKioskMode);
+      document.getElementById('btn-kiosk-exit').addEventListener('click', exitKioskMode);
+      document.addEventListener('fullscreenchange', () => {
+        if (!document.fullscreenElement && isKioskMode) {
+          // Allow ESC key to exit fullscreen cleanly
+          isKioskMode = false;
+          document.body.classList.remove('kiosk-mode');
+          releaseWakeLock();
+        }
+      });
+
+      // ---------- Init ----------
+      window.addEventListener('load', () => {
+        lucide.createIcons();
+        updateClock();
+        setInterval(updateClock, 1000);
+        syncSettingsForm();
+        renderScannerSidebar();
+        renderVisitorList();
+        renderLogs();
+        updatePreviewCard();
+        // Auto-start camera when opened on a tablet
+        startCamera();
+      });
+    })();
+  </script>
+</body>
+</html>
